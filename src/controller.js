@@ -1,4 +1,5 @@
-import { categorias, PedidoModel } from "./model.js";
+import { categorias, encontrarProduto } from "./catalogo.js";
+import { PedidoModel } from "./model.js";
 import { PedidoView } from "./view.js";
 
 const PRIVACY_CONSENT_KEY = "pedidoSushi.privacidadeAceita";
@@ -54,7 +55,15 @@ export class PedidoController {
         this.model = new PedidoModel();
         this.view = new PedidoView();
         this.categoriaAtiva = categorias[0].id;
-        this.modal = new bootstrap.Modal(document.getElementById("pdfModal"));
+
+        // Bootstrap é carregado via CDN. Verificação explícita para evitar
+        // falhas silenciosas caso o script não seja carregado corretamente.
+        if (typeof bootstrap === "undefined") {
+            console.error("Bootstrap não foi carregado. O modal de PDF não estará disponível.");
+            this.modal = null;
+        } else {
+            this.modal = new bootstrap.Modal(document.getElementById("pdfModal"));
+        }
     }
 
     iniciar() {
@@ -66,6 +75,27 @@ export class PedidoController {
         return categorias.find((categoria) => categoria.id === this.categoriaAtiva) || categorias[0];
     }
 
+    /**
+     * Enriquece os itens do carrinho (que contêm apenas id e quantidade)
+     * com o nome e preço vindos do catálogo.
+     * @returns {{ id: string, nome: string, quantidade: number, preco: number }[]}
+     */
+    resolverItens() {
+        return this.model.itens().map(({ id, quantidade }) => {
+            const produto = encontrarProduto(id);
+            return {
+                id,
+                nome: produto?.nome ?? id,
+                quantidade,
+                preco: produto?.preco ?? 0,
+            };
+        });
+    }
+
+    calcularTotalPreco(itens) {
+        return itens.reduce((acc, item) => acc + item.preco * item.quantidade, 0);
+    }
+
     renderizar() {
         this.view.renderCategorias(categorias, this.categoriaAtiva);
         this.view.renderProdutos(this.categoriaAtual());
@@ -73,7 +103,8 @@ export class PedidoController {
     }
 
     atualizarCarrinho() {
-        this.view.renderCarrinho(this.model.itens(), this.model.totalItens());
+        const itens = this.resolverItens();
+        this.view.renderCarrinho(itens, this.model.totalItens(), this.calcularTotalPreco(itens));
     }
 
     registrarEventos() {
@@ -98,6 +129,19 @@ export class PedidoController {
             this.alterarItem(botao.dataset.action, botao.dataset.product, botao.dataset.input);
         });
 
+        // Delegação de eventos para o botão × de remoção direta no carrinho.
+        document.getElementById("carrinhoLista").addEventListener("click", (event) => {
+            const botao = event.target.closest("[data-cart-action]");
+
+            if (!botao) {
+                return;
+            }
+
+            if (botao.dataset.cartAction === "removeItem") {
+                this.removerItemCarrinho(botao.dataset.product);
+            }
+        });
+
         document.getElementById("clienteForm").addEventListener("submit", (event) => {
             event.preventDefault();
             this.finalizarPedido();
@@ -115,7 +159,7 @@ export class PedidoController {
 
         document.getElementById("novoPedido").addEventListener("click", () => {
             this.limparPedido();
-            this.modal.hide();
+            this.modal?.hide();
         });
 
         document.getElementById("imprimirPdf").addEventListener("click", () => {
@@ -141,7 +185,7 @@ export class PedidoController {
         });
     }
 
-    alterarItem(acao, produto, inputId) {
+    alterarItem(acao, produtoId, inputId) {
         const input = document.getElementById(inputId);
         const quantidade = Number.parseInt(input.value, 10);
 
@@ -151,10 +195,10 @@ export class PedidoController {
         }
 
         if (acao === "add") {
-            this.model.adicionar(produto, quantidade);
+            this.model.adicionar(produtoId, quantidade);
             this.view.mostrarMensagem(`${quantidade} unidade(s) adicionada(s) ao pedido.`, "success");
         } else {
-            this.model.remover(produto, quantidade);
+            this.model.remover(produtoId, quantidade);
             this.view.mostrarMensagem("Item atualizado no pedido.", "info");
         }
 
@@ -162,11 +206,17 @@ export class PedidoController {
         this.atualizarCarrinho();
     }
 
+    removerItemCarrinho(id) {
+        this.model.removerItem(id);
+        this.atualizarCarrinho();
+        this.view.mostrarMensagem("Item removido do pedido.", "info");
+    }
+
     limparPedido() {
         this.model.limpar();
         this.view.limparInputsQuantidade();
         this.atualizarCarrinho();
-        this.view.mostrarMensagem("Pedido limpo. Voce pode iniciar uma nova lista.", "secondary");
+        this.view.mostrarMensagem("Pedido limpo. Você pode iniciar uma nova lista.", "secondary");
     }
 
     finalizarPedido() {
@@ -180,21 +230,31 @@ export class PedidoController {
             return;
         }
 
-        if (!nome || !telefoneLimpo) {
-            this.view.mostrarMensagem("Nome e telefone sao obrigatorios para finalizar.");
+        if (!nome || nome.length < 3) {
+            this.view.mostrarMensagem("Informe o nome completo do cliente (mínimo 3 caracteres).");
+            return;
+        }
+
+        if (!telefoneLimpo) {
+            this.view.mostrarMensagem("Nome e telefone são obrigatórios para finalizar.");
             return;
         }
 
         if (telefoneLimpo.length !== 11) {
-            this.view.mostrarMensagem("Preencha o telefone com 11 numeros. Exemplo: 31922222222.");
+            this.view.mostrarMensagem("Preencha o telefone com 11 números. Exemplo: (31) 92222-2222.");
             return;
         }
+
+        const itens = this.resolverItens();
+        const totalItens = this.model.totalItens();
+        const totalPreco = this.calcularTotalPreco(itens);
 
         this.view.renderPdfPreview({
             nome,
             telefone: formatarTelefone(telefoneInput.value),
-            itens: this.model.itens(),
-            total: this.model.totalItens(),
+            itens,
+            totalItens,
+            totalPreco,
             data: dataAtualFormatada(),
         });
 
@@ -202,6 +262,6 @@ export class PedidoController {
         this.atualizarCarrinho();
         nomeInput.value = "";
         telefoneInput.value = "";
-        this.modal.show();
+        this.modal?.show();
     }
 }

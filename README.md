@@ -20,14 +20,15 @@ Também foram adicionadas melhorias de experiência do usuário, como máscara a
 
 O desenvolvimento utiliza o padrão **MVC (Model-View-Controller)**, separando responsabilidades para deixar o código mais fácil de manter.
 
-- `src/model.js`: contém o catálogo de categorias/produtos, o carrinho e a persistência temporária no `localStorage`.
+- `src/catalogo.js`: contém o catálogo de categorias e produtos (incluindo o campo `preco`) e a função utilitária `encontrarProduto(id)`.
+- `src/model.js`: gerencia o carrinho de pedidos e a persistência no `localStorage` (usando o `id` do produto como chave).
 - `src/view.js`: cuida da renderização das categorias, produtos, carrinho, mensagens e prévia do pedido.
-- `src/controller.js`: controla os eventos da aplicação, validações, máscara de telefone, finalização e regras de privacidade.
+- `src/controller.js`: controla os eventos da aplicação, validações, máscara de telefone, finalização, regras de privacidade e resolução de nomes/preços a partir do catálogo.
 - `src/app.js`: ponto de entrada da aplicação.
 - `style/style.css`: estilos visuais, responsividade, banner de privacidade e configuração de impressão.
 - `index.html`: estrutura principal da aplicação.
 
-Essa arquitetura permite adicionar novas categorias, produtos, integrações com impressora térmica ou banco de dados no futuro com menos impacto no restante do sistema.
+Essa arquitetura permite adicionar novas categorias, produtos, preços, integrações com impressora térmica ou banco de dados no futuro com menos impacto no restante do sistema.
 
 ## Funcionalidades
 
@@ -42,15 +43,17 @@ Essa arquitetura permite adicionar novas categorias, produtos, integrações com
   - Maki
   - Temaki
 - Adição de itens ao pedido com quantidade.
-- Remoção de itens do pedido.
-- Carrinho com total de unidades.
-- Persistência temporária do carrinho no navegador.
+- Remoção por quantidade (botão "Excluir" nos cards de produto).
+- Remoção direta de item no carrinho (botão × no painel de pedido).
+- Carrinho com total de unidades e valor total em R$ (quando os preços estiverem preenchidos).
+- Campo `preco` em cada produto — preencha os valores em `src/catalogo.js`.
+- Persistência temporária do carrinho no navegador (chave por `id` de produto).
 - Campo de telefone com máscara automática no formato `(XX) XXXXX-XXXX`.
-- Validação obrigatória de nome e telefone antes de finalizar.
-- Geração de resumo do pedido em tela.
+- Validação obrigatória: nome (mínimo 3 caracteres) e telefone com 11 dígitos.
+- Geração de resumo do pedido em tela, com coluna de valores quando disponíveis.
 - Botão para salvar como PDF ou imprimir.
 - Limpeza automática de nome, telefone e carrinho após finalizar o pedido.
-- Banner de privacidade informando o uso de armazenamento temporário.
+- Banner de privacidade informando o uso de armazenamento temporário (aceite válido por 30 dias).
 - Layout responsivo para diferentes tamanhos de tela.
 
 ## Privacidade e Retenção de Dados
@@ -103,6 +106,7 @@ Lista de pedido/
 |-- contrucao.md
 |-- src/
 |   |-- app.js
+|   |-- catalogo.js
 |   |-- controller.js
 |   |-- model.js
 |   `-- view.js

@@ -4,6 +4,10 @@ function escapeHtml(valor) {
     return div.innerHTML;
 }
 
+function formatarPreco(valor) {
+    return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
 export class PedidoView {
     constructor() {
         this.categoryMenu = document.getElementById("categoryMenu");
@@ -12,6 +16,7 @@ export class PedidoView {
         this.produtosLista = document.getElementById("produtosLista");
         this.carrinhoLista = document.getElementById("carrinhoLista");
         this.totalItens = document.getElementById("totalItens");
+        this.totalPreco = document.getElementById("totalPreco");
         this.mensagemGlobal = document.getElementById("mensagemGlobal");
         this.pdfPreview = document.getElementById("pdfPreview");
     }
@@ -34,19 +39,20 @@ export class PedidoView {
                 <article class="product-card">
                     <div>
                         <h3>${escapeHtml(produto.nome)}</h3>
+                        <p class="product-price">${produto.preco > 0 ? escapeHtml(formatarPreco(produto.preco)) : "A definir"}</p>
                         <label class="form-label" for="${produto.id}">Quantidade</label>
-                        <input class="form-control" type="number" id="${produto.id}" min="1" inputmode="numeric" placeholder="0">
+                        <input class="form-control" type="number" id="${produto.id}" min="1" max="99" step="1" inputmode="numeric" placeholder="0">
                     </div>
                     <div class="product-actions">
-                        <button class="btn btn-warning" type="button" data-action="add" data-product="${escapeHtml(produto.nome)}" data-input="${produto.id}">Adicionar</button>
-                        <button class="btn btn-outline-danger" type="button" data-action="remove" data-product="${escapeHtml(produto.nome)}" data-input="${produto.id}">Excluir</button>
+                        <button class="btn btn-warning" type="button" data-action="add" data-product="${produto.id}" data-input="${produto.id}">Adicionar</button>
+                        <button class="btn btn-outline-danger" type="button" data-action="remove" data-product="${produto.id}" data-input="${produto.id}">Excluir</button>
                     </div>
                 </article>
             `)
             .join("");
     }
 
-    renderCarrinho(itens, total) {
+    renderCarrinho(itens, totalItens, totalPreco) {
         if (!itens.length) {
             this.carrinhoLista.innerHTML = '<p class="empty-cart">Nenhum item adicionado.</p>';
         } else {
@@ -54,15 +60,22 @@ export class PedidoView {
                 <ul class="cart-list">
                     ${itens.map((item) => `
                         <li>
-                            <span>${escapeHtml(item.produto)}</span>
-                            <strong>${item.quantidade}</strong>
+                            <span>${escapeHtml(item.nome)}</span>
+                            <div class="cart-item-right">
+                                <strong>${item.quantidade}</strong>
+                                <button class="cart-item-remove" type="button"
+                                    data-cart-action="removeItem"
+                                    data-product="${item.id}"
+                                    aria-label="Remover ${escapeHtml(item.nome)}">×</button>
+                            </div>
                         </li>
                     `).join("")}
                 </ul>
             `;
         }
 
-        this.totalItens.textContent = `${total} unidade(s)`;
+        this.totalItens.textContent = `${totalItens} unidade(s)`;
+        this.totalPreco.textContent = formatarPreco(totalPreco);
     }
 
     mostrarMensagem(texto, tipo = "warning") {
@@ -83,7 +96,10 @@ export class PedidoView {
         });
     }
 
-    renderPdfPreview({ nome, telefone, itens, total, data }) {
+    renderPdfPreview({ nome, telefone, itens, totalItens, totalPreco, data }) {
+        // Exibe coluna de valor e total monetário somente se algum produto tiver preço definido.
+        const mostrarPrecos = totalPreco > 0;
+
         this.pdfPreview.innerHTML = `
             <section class="pdf-document" id="documentoPdf">
                 <header>
@@ -99,19 +115,22 @@ export class PedidoView {
                         <tr>
                             <th>Produto</th>
                             <th>Qtd.</th>
+                            ${mostrarPrecos ? "<th>Valor</th>" : ""}
                         </tr>
                     </thead>
                     <tbody>
                         ${itens.map((item) => `
                             <tr>
-                                <td>${escapeHtml(item.produto)}</td>
+                                <td>${escapeHtml(item.nome)}</td>
                                 <td>${item.quantidade}</td>
+                                ${mostrarPrecos ? `<td>${escapeHtml(formatarPreco(item.preco * item.quantidade))}</td>` : ""}
                             </tr>
                         `).join("")}
                     </tbody>
                 </table>
                 <footer>
-                    <strong>Total: ${total} unidade(s)</strong>
+                    <strong>Total: ${totalItens} unidade(s)</strong>
+                    ${mostrarPrecos ? `<br><strong>Valor total: ${escapeHtml(formatarPreco(totalPreco))}</strong>` : ""}
                 </footer>
             </section>
         `;
